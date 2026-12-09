@@ -259,9 +259,14 @@ void rasterize(struct ft2_source *srcdata, FT_GlyphSlot slot, const FT_Render_Mo
 	 */
 	const int pitch = abs(slot->bitmap.pitch);
 
+	if (dx > texbuf_w || slot->bitmap.width > texbuf_w - dx || dy > texbuf_h || slot->bitmap.rows > texbuf_h - dy) {
+		blog(LOG_WARNING, "Glyph does not fit in the glyph atlas, not rasterizing");
+		return;
+	}
+
 	for (uint32_t y = 0; y < slot->bitmap.rows; y++) {
-		const uint32_t row_start = y * pitch;
-		const uint32_t row = (dy + y) * texbuf_w;
+		const size_t row_start = (size_t)y * (size_t)pitch;
+		const size_t row = (size_t)(dy + y) * texbuf_w;
 
 		for (uint32_t x = 0; x < slot->bitmap.width; x++) {
 			const uint32_t row_pixel_position = dx + x;
@@ -299,16 +304,21 @@ void cache_glyphs(struct ft2_source *srcdata, wchar_t *cache_glyphs)
 		const uint32_t g_w = slot->bitmap.width;
 		const uint32_t g_h = slot->bitmap.rows;
 
+		if (g_w >= texbuf_w || g_h >= texbuf_h) {
+			blog(LOG_WARNING, "Glyph is too large for the glyph atlas (%ux%u), skipping", g_w, g_h);
+			continue;
+		}
+
 		if (srcdata->max_h < g_h) {
 			srcdata->max_h = g_h;
 		}
 
-		if (dx + g_w >= texbuf_w) {
+		if (dx >= texbuf_w || g_w >= texbuf_w - dx) {
 			dx = 0;
 			dy += srcdata->max_h + 1;
 		}
 
-		if (dy + g_h >= texbuf_h) {
+		if (dy >= texbuf_h || g_h >= texbuf_h - dy) {
 			blog(LOG_WARNING, "Out of space trying to render glyphs");
 			break;
 		}
